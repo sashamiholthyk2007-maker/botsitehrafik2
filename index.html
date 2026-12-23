@@ -283,14 +283,11 @@ installBtn.onclick=async()=>{
   if(!installEvent){msg.textContent="Зараз браузер не пропонує встановлення. Відкрийте сайт у Chrome за https-адресою. Якщо додаток уже встановлено, знайдіть його серед програм.";return}
   installEvent.prompt();await installEvent.userChoice;installEvent=null;msg.textContent="";
 };
-/* Демо-розклад для перевірки вигляду. Пізніше підключимо реальний /api/schedule. */
-const demo = {
-  "2.1":[["on","00:00","08:00"],["off","08:00","12:00"],["on","12:00","24:00"]],
-  "12.1":[["on","00:00","06:00"],["off","06:00","10:00"],["on","10:00","16:00"],["off","16:00","20:00"],["on","20:00","24:00"]]
-};
+let scheduleData=null;
+let scheduleError=false;
 let currentGroup="2.1", currentDay="today";
 const circumference=2*Math.PI*139;
-const toH=t=>{const [a,b]=t.split(":").map(Number);return a+b/60};
+const toH=t=>{const [a,b]=String(t).split(":").map(Number);return a+b/60};
 function point(hour,r){
   const a=(hour/24)*Math.PI*2-Math.PI/2;
   return [150+Math.cos(a)*r,150+Math.sin(a)*r];
@@ -308,33 +305,83 @@ function drawTicks(){
   }
   document.getElementById("ticks").innerHTML=s;
 }
+function makeRows(offIntervals){
+  const off=(offIntervals||[]).map(([a,b])=>[Math.max(0,Math.min(1440,Number(a))),Math.max(0,Math.min(1440,Number(b)))])
+    .filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+  const rows=[]; let cursor=0;
+  for(const [a,b] of off){
+    const start=Math.max(cursor,a);
+    if(start>cursor) rows.push(["on",cursor,start]);
+    if(b>start) rows.push(["off",start,b]);
+    cursor=Math.max(cursor,b);
+  }
+  if(cursor<1440) rows.push(["on",cursor,1440]);
+  return rows;
+}
+function fmtMin(v){
+  const n=Math.max(0,Math.min(1440,Math.round(v)));
+  return `${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;
+}
 function drawArcs(rows){
   document.getElementById("arcs").innerHTML=rows.map(([k,a,b])=>{
-    const len=(toH(b)-toH(a))/24*circumference;
-    return `<circle class="arc-${k}" cx="150" cy="150" r="139" stroke-dasharray="${len} ${circumference-len}" stroke-dashoffset="${-toH(a)/24*circumference}" transform="rotate(-90 150 150)"/>`;
+    const len=(b-a)/1440*circumference;
+    return `<circle class="arc-${k}" cx="150" cy="150" r="139" stroke-dasharray="${len} ${circumference-len}" stroke-dashoffset="${-a/1440*circumference}" transform="rotate(-90 150 150)"/>`;
   }).join("");
 }
 function renderSchedule(){
-  const rows=demo[currentGroup];
   const list=document.getElementById("scheduleList");
-  list.innerHTML=currentDay==="tomorrow"?`<div class="period">Графік на завтра ще не підключено</div>`:rows.map(([kind,start,end])=>{
+  const raw=scheduleData?.groups?.[currentGroup]?.[currentDay];
+  if(!scheduleData){
+    list.innerHTML=`<div class="period">${scheduleError?"Не вдалося завантажити графік. Спробуйте оновити сторінку.":"Завантажуємо актуальний графік… "}</div>`;
+    document.getElementById("statusText").textContent=scheduleError?"Немає зв’язку":"Завантаження";
+    document.getElementById("nextOff").textContent="—";
+    document.getElementById("nextOn").textContent="—";
+    document.getElementById("arcs").innerHTML="";
+    return;
+  }
+  if(raw===null || raw===undefined){
+    list.innerHTML='<div class="period">Графік на цей день ще не опубліковано.</div>';
+    document.getElementById("statusText").textContent="Графік очікується";
+    document.getElementById("nextOff").textContent="—";
+    document.getElementById("nextOn").textContent="—";
+    document.getElementById("arcs").innerHTML="";
+    return;
+  }
+  const off=raw.map(([a,b])=>[toH(a)*60,toH(b)*60]);
+  const rows=makeRows(off);
+  list.innerHTML=rows.length?rows.map(([kind,a,b])=>{
     const on=kind==="on";
     return `<div class="period">
       <div class="period-left">
         <div class="period-icon ${kind}">${on?"☀":"⏻"}</div>
         <div><div class="period-name">${on?"Світло є":"Відключення"}</div>
         <div class="period-sub">${on?"Електроенергія доступна":"Світла немає"}</div></div>
-      </div><div class="period-time">${start} – ${end}</div>
+      </div><div class="period-time">${fmtMin(a)} – ${fmtMin(b)}</div>
     </div>`;
-  }).join("");
-  const now=new Date(), h=now.getHours()+now.getMinutes()/60;
-  const today=demo[currentGroup];
-  const active=today.find(([k,a,b])=>h>=toH(a)&&h<toH(b));
-  document.getElementById("statusText").textContent=active[0]==="on"?"Світло є":"Відключення";
-  const next=kind=>{const r=today.find(([k,a])=>k===kind&&toH(a)>h);return r?r[1]:"—"};
-  document.getElementById("nextOff").textContent=next("off");
-  document.getElementById("nextOn").textContent=next("on");
-  drawArcs(today);
+  }).join(""):'<div class="period">На цей день відключень не заплановано.</div>';
+  const now=new Date();
+  const ref=currentDay==="today"?now.getHours()*60+now.getMinutes():0;
+  const active=rows.find(([k,a,b])=>ref>=a&&ref<b);
+  document.getElementById("statusText").textContent=currentDay==="today"
+    ?(active?(active[0]==="on"?"Світло є":"Відключення"):"Графік завершено")
+    :(rows[0]?.[0]==="on"?"Світло є з 00:00":"Відключення з 00:00");
+  const upcoming=kind=>{const r=rows.find(([k,a])=>k===kind&&a>ref);return r?fmtMin(r[1]):"—"};
+  document.getElementById("nextOff").textContent=upcoming("off");
+  document.getElementById("nextOn").textContent=upcoming("on");
+  drawArcs(rows);
+}
+async function loadSchedule(){
+  try{
+    const response=await fetch("/api/schedule",{cache:"no-store"});
+    if(!response.ok) throw new Error("HTTP "+response.status);
+    const data=await response.json();
+    if(!data || !data.groups) throw new Error("Некоректна відповідь API");
+    scheduleData=data;scheduleError=false;
+  }catch(error){
+    console.error("Не вдалося завантажити /api/schedule:",error);
+    scheduleError=true;
+  }
+  renderSchedule();
 }
 function updateTime(){
   const d=new Date();
@@ -355,8 +402,9 @@ function selectDay(d){
 }
 function openModal(id){if(id==="mapModal"){const f=document.getElementById("mapFrame");if(!f.src)f.src=f.dataset.src}document.getElementById(id).classList.add("show")}
 function closeModal(id){document.getElementById(id).classList.remove("show")}
-drawTicks(); updateTime(); renderSchedule();
+drawTicks(); updateTime(); renderSchedule(); loadSchedule();
 setInterval(()=>{updateTime();renderSchedule()},15000);
+setInterval(loadSchedule,60000);
 </script>
 <div id="garland" aria-hidden="true"></div><div id="snow" aria-hidden="true"></div>
 <script>
