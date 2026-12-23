@@ -1,0 +1,61 @@
+Полного исходного текста index.html в текущем контексте нет — в предыдущем ответе он уже был виден лишь частично (в частности, длинный base64-фрагмент в body:after не передан целиком).
+
+Если нужно, могу выдать чистый каркас кода текстом (без встроенного base64-JPEG, с подключением внешнего файла фона):
+
+HTML
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <title>Світло в П'ятихатках</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090f1b;
+      --glass: rgba(17, 24, 39, 0.72);
+      --line: rgba(255, 255, 255, 0.12);
+      --gold: #f5c451;
+      --gold2: #ffd97d;
+      --blue: #60a5fa;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: "Manrope", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: #f8fafc;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(96, 165, 250, 0.18), transparent 45%),
+        radial-gradient(circle at 80% 10%, rgba(245, 196, 81, 0.16), transparent 40%),
+        url("bg.jpg") center / cover no-repeat;
+      opacity: 0.45;
+    }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <h1>Світло в П'ятихатках</h1>
+  </main>
+</body>
+</html>
+Если вам нужен именно оригинальный файл целиком (включая все строки после обрыва), вставьте его кусками в чат — соберу в единый текст.
